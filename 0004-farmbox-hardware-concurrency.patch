@@ -1,0 +1,26 @@
+diff --git a/third_party/blink/renderer/core/frame/navigator_concurrent_hardware.cc b/third_party/blink/renderer/core/frame/navigator_concurrent_hardware.cc
+index 0000000000..0000000000 100644
+--- a/third_party/blink/renderer/core/frame/navigator_concurrent_hardware.cc
++++ b/third_party/blink/renderer/core/frame/navigator_concurrent_hardware.cc
+@@ -4,11 +4,20 @@
+ 
+ #include "third_party/blink/renderer/core/frame/navigator_concurrent_hardware.h"
+ 
++#include "base/command_line.h"
+ #include "base/system/sys_info.h"
++#include "chrome/common/chrome_switches.h"
++#include "components/farmbox/identity_profile_reader.h"
+ 
+ namespace blink {
+ 
+ unsigned NavigatorConcurrentHardware::hardwareConcurrency() const {
++  base::CommandLine* cl = base::CommandLine::ForCurrentProcess();
++  if (cl->HasSwitch(switches::kLoadIdentityProfile)) {
++    auto profile = farmbox::IdentityProfileReader::LoadFromFile(cl->GetSwitchValuePath(switches::kLoadIdentityProfile));
++    if (profile && profile->has_navigator() && profile->navigator().has_hardware_concurrency())
++      return static_cast<unsigned>(profile->navigator().hardware_concurrency());
++  }
+   return static_cast<unsigned>(base::SysInfo::NumberOfProcessors());
+ }
+ 
+

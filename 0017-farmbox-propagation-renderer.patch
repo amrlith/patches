@@ -1,0 +1,26 @@
+diff --git a/content/browser/renderer_host/render_process_host_impl.cc b/content/browser/renderer_host/render_process_host_impl.cc
+index 0000000000..0000000000 100644
+--- a/content/browser/renderer_host/render_process_host_impl.cc
++++ b/content/browser/renderer_host/render_process_host_impl.cc
+@@ -7,6 +7,9 @@
+ 
+ #include "content/browser/renderer_host/render_process_host_impl.h"
+ 
++#include "base/command_line.h"
++#include "chrome/common/chrome_switches.h"
++
+ #include <algorithm>
+ #include <atomic>
+ #include <limits>
+@@ -5882,6 +5885,10 @@
+     return;
+ 
+   process_launched_time_ = base::TimeTicks::Now();
++  if (base::CommandLine::ForCurrentProcess()->HasSwitch(switches::kLoadIdentityProfile)) {
++    auto* child_cmd = child_process_launcher_->GetCommandLine();
++    if (child_cmd) child_cmd->AppendSwitchPath(switches::kLoadIdentityProfile, base::CommandLine::ForCurrentProcess()->GetSwitchValuePath(switches::kLoadIdentityProfile));
++  }
+ 
+   if (child_process_launcher_) {
+     DCHECK(child_process_launcher_->GetProcess().IsValid());
+

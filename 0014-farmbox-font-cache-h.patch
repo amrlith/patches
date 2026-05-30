@@ -1,0 +1,29 @@
+diff --git a/third_party/blink/renderer/platform/fonts/font_cache.h b/third_party/blink/renderer/platform/fonts/font_cache.h
+index 0000000000..0000000000 100644
+--- a/third_party/blink/renderer/platform/fonts/font_cache.h
++++ b/third_party/blink/renderer/platform/fonts/font_cache.h
+@@ -100,6 +100,12 @@
+   // been set.
+   static FontCache& Get();
+ 
++  void LoadFontProfile();
++  bool HasFontOverrides() const { return has_font_overrides_; }
++  float GetFontHeight() const;
++  float GetFontAscent() const;
++  float GetFontDescent() const;
++
+   void Trace(Visitor*) const;
+ 
+   const SimpleFontData* FallbackFontForCharacter(
+@@ -330,6 +336,10 @@
+   friend class SimpleFontData;  // For fontDataFromFontPlatformData
+   friend class FontFallbackList;
+   friend class FontPlatformDataCache;
++  bool has_font_overrides_ = false;
++  bool font_profile_loaded_ = false;
++  Vector<AtomicString> font_list_;
++
+   friend class FontCacheMacTest;
+   FRIEND_TEST_ALL_PREFIXES(FontCacheAndroidTest, LocaleSpecificTypeface);
+ };
+

@@ -1,0 +1,64 @@
+diff --git a/third_party/blink/renderer/core/frame/navigator.cc b/third_party/blink/renderer/core/frame/navigator.cc
+index 0000000000..0000000000 100644
+--- a/third_party/blink/renderer/core/frame/navigator.cc
++++ b/third_party/blink/renderer/core/frame/navigator.cc
+@@ -23,6 +23,10 @@
+ 
+ #include "third_party/blink/renderer/core/frame/navigator.h"
+ 
++#include "base/command_line.h"
++#include "chrome/common/chrome_switches.h"
++#include "components/farmbox/identity_profile_reader.h"
++
+ #include "third_party/blink/renderer/bindings/core/v8/script_controller.h"
+ #include "third_party/blink/renderer/core/dom/document.h"
+ #include "third_party/blink/renderer/core/execution_context/navigator_base.h"
+@@ -55,6 +59,24 @@
+   return "";
+ }
+ 
++namespace {
++const farmbox::NavigatorOverrides* GetNavigatorOverrides() {
++  static const farmbox::NavigatorOverrides* overrides = nullptr;
++  static bool loaded = false;
++  if (!loaded) {
++    loaded = true;
++    base::CommandLine* cl = base::CommandLine::ForCurrentProcess();
++    if (cl->HasSwitch(switches::kLoadIdentityProfile)) {
++      auto profile = farmbox::IdentityProfileReader::LoadFromFile(
++          cl->GetSwitchValuePath(switches::kLoadIdentityProfile));
++      if (profile && profile->has_navigator())
++        overrides = &profile->navigator();
++    }
++  }
++  return overrides;
++}
++}  // namespace
++
+ String Navigator::platform() const {
+   // TODO(955620): Consider changing devtools overrides to only allow overriding
+   // the platform with a frozen platform to distinguish between
+@@ -63,8 +85,11 @@
+     return NavigatorBase::platform();
+   const String& platform_override =
+       DomWindow()->GetFrame()->GetSettings()->GetNavigatorPlatformOverride();
+-  return platform_override.empty() ? NavigatorBase::platform()
+-                                   : platform_override;
++  if (!platform_override.empty())
++    return platform_override;
++  if (auto* o = GetNavigatorOverrides())
++    return String::FromUTF8(o->platform());
++  return NavigatorBase::platform();
+ }
+ 
+ bool Navigator::cookieEnabled() const {
+@@ -103,6 +128,8 @@
+ 
+   bool automation_enabled = false;
+   probe::ApplyAutomationOverride(GetExecutionContext(), automation_enabled);
++  if (GetNavigatorOverrides())
++    return false;
+   return automation_enabled;
+ }
+ 
+

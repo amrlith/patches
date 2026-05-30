@@ -1,0 +1,25 @@
+diff --git a/third_party/blink/renderer/core/frame/navigator_device_memory.cc b/third_party/blink/renderer/core/frame/navigator_device_memory.cc
+index 0000000000..0000000000 100644
+--- a/third_party/blink/renderer/core/frame/navigator_device_memory.cc
++++ b/third_party/blink/renderer/core/frame/navigator_device_memory.cc
+@@ -8,10 +8,19 @@
+ #include "third_party/blink/public/mojom/use_counter/metrics/web_feature.mojom-shared.h"
+ #include "third_party/blink/renderer/core/dom/document.h"
+ #include "third_party/blink/renderer/core/frame/local_dom_window.h"
++#include "base/command_line.h"
++#include "chrome/common/chrome_switches.h"
++#include "components/farmbox/identity_profile_reader.h"
+ 
+ namespace blink {
+ 
+ float NavigatorDeviceMemory::deviceMemory() const {
++  base::CommandLine* cl = base::CommandLine::ForCurrentProcess();
++  if (cl->HasSwitch(switches::kLoadIdentityProfile)) {
++    auto profile = farmbox::IdentityProfileReader::LoadFromFile(cl->GetSwitchValuePath(switches::kLoadIdentityProfile));
++    if (profile && profile->has_navigator() && profile->navigator().has_device_memory())
++      return static_cast<float>(profile->navigator().device_memory());
++  }
+   return ApproximatedDeviceMemory::GetApproximatedDeviceMemory();
+ }
+ 
+

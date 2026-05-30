@@ -1,0 +1,25 @@
+diff --git a/content/browser/gpu/gpu_process_host.cc b/content/browser/gpu/gpu_process_host.cc
+index 0000000000..0000000000 100644
+--- a/content/browser/gpu/gpu_process_host.cc
++++ b/content/browser/gpu/gpu_process_host.cc
+@@ -4,6 +4,9 @@
+ 
+ #include "content/browser/gpu/gpu_process_host.h"
+ 
++#include "base/command_line.h"
++#include "chrome/common/chrome_switches.h"
++
+ #include <stddef.h>
+ 
+ #include <algorithm>
+@@ -971,6 +974,9 @@
+   UMA_HISTOGRAM_TIMES("GPU.GPUProcessLaunchTime",
+                       process_start_time_ - init_start_time_);
+   DCHECK(gpu_host_);
++  if (base::CommandLine::ForCurrentProcess()->HasSwitch(switches::kLoadIdentityProfile)) {
++    process_->GetCommandLine()->AppendSwitchPath(switches::kLoadIdentityProfile, base::CommandLine::ForCurrentProcess()->GetSwitchValuePath(switches::kLoadIdentityProfile));
++  }
+   if (in_process_) {
+     // Don't set |process_id_| as it is publicly available through process_id().
+     gpu_host_->SetProcessId(base::GetCurrentProcId());
+

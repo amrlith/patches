@@ -1,0 +1,400 @@
+diff --git a/components/farmbox/BUILD.gn b/components/farmbox/BUILD.gn
+new file mode 100644
+index 0000000..4349a74
+--- /dev/null
++++ b/components/farmbox/BUILD.gn
+@@ -0,0 +1,35 @@
++# Copyright 2024 The Chromium Authors
++# Use of this source code is governed by a BSD-style license that can be
++# found in the LICENSE file.
++
++import("//third_party/protobuf/proto_library.gni")
++
++static_library("farmbox_identity") {
++  sources = [
++    "farmbox_identity.cc",
++    "farmbox_identity.h",
++  ]
++  deps = [
++    "//base",
++  ]
++}
++
++proto_library("farmbox_profile_proto") {
++  sources = [
++    "farmbox_profile.proto",
++  ]
++}
++
++static_library("identity_profile_reader") {
++  sources = [
++    "identity_profile_reader.cc",
++    "identity_profile_reader.h",
++  ]
++  deps = [
++    ":farmbox_identity",
++    ":farmbox_profile_proto",
++    "//base",
++    "//base:base64",
++    "//third_party/protobuf:protobuf_lite",
++  ]
++}
+diff --git a/components/farmbox/farmbox_identity.cc b/components/farmbox/farmbox_identity.cc
+new file mode 100644
+index 0000000..fb73676
+--- /dev/null
++++ b/components/farmbox/farmbox_identity.cc
+@@ -0,0 +1,72 @@
++#include "components/farmbox/farmbox_identity.h"
++
++#include "base/check.h"
++#include "base/files/file.h"
++#include "base/logging.h"
++#include "base/no_destructor.h"
++#include "base/synchronization/lock.h"
++
++namespace farmbox {
++
++// static
++FarmboxIdentity& FarmboxIdentity::Get() {
++  static base::NoDestructor<FarmboxIdentity> instance;
++  static bool loaded = false;
++  static base::Lock& lock = GetLock();
++
++  base::AutoLock auto_lock(lock);
++  if (!loaded) {
++    loaded = true;
++    base::FilePath& path = GetGlobalPath();
++    if (!path.empty()) {
++      instance->LoadFromFile();
++    }
++  }
++  return *instance;
++}
++
++// static
++void FarmboxIdentity::SetGlobalPath(const base::FilePath& path) {
++  base::AutoLock auto_lock(GetLock());
++  GetGlobalPath() = path;
++}
++
++// static
++void FarmboxIdentity::ResetForTesting() {
++  base::AutoLock auto_lock(GetLock());
++  GetGlobalPath() = base::FilePath();
++}
++
++void FarmboxIdentity::LoadFromFile() {
++  base::File file(GetGlobalPath(),
++                  base::File::FLAG_OPEN | base::File::FLAG_READ);
++  if (!file.IsValid()) {
++    DVLOG(1) << "Farmbox: cannot open identity file "
++             << GetGlobalPath().value();
++    return;
++  }
++
++  int64_t file_size = file.GetLength();
++  if (file_size < 8) {
++    DVLOG(1) << "Farmbox: identity file too small: " << file_size;
++    return;
++  }
++
++  std::vector<char> buffer(file_size);
++  if (file.ReadAtCurrentPos(buffer.data(), file_size) != file_size) {
++    return;
++  }
++
++  memcpy(&entropy_seed, buffer.data(), 8);
++  if (entropy_seed == 0) entropy_seed = 1;
++}
++
++base::FilePath& FarmboxIdentity::GetGlobalPath() {
++  static base::NoDestructor<base::FilePath> path;
++  return *path;
++}
++
++base::Lock& FarmboxIdentity::GetLock() {
++  static base::NoDestructor<base::Lock> lock;
++  return *lock;
++}
+diff --git a/components/farmbox/farmbox_identity.h b/components/farmbox/farmbox_identity.h
+new file mode 100644
+index 0000000..045ba4e
+--- /dev/null
++++ b/components/farmbox/farmbox_identity.h
+@@ -0,0 +1,41 @@
++#ifndef COMPONENTS_FARMBOX_FARMBOX_IDENTITY_H_
++#define COMPONENTS_FARMBOX_FARMBOX_IDENTITY_H_
++
++#include <stdint.h>
++
++#include <string>
++
++#include "base/files/file_path.h"
++#include "base/no_destructor.h"
++#include "base/synchronization/lock.h"
++
++namespace farmbox {
++
++struct FarmboxIdentity {
++  int64_t entropy_seed = 0;
++  int screen_width = 0;
++  int screen_height = 0;
++  unsigned color_depth = 0;
++  unsigned pixel_depth = 0;
++  float device_pixel_ratio = 0.0f;
++  int refresh_rate = 0;
++  int cpu_cores = 0;
++  int memory_mb = 0;
++
++  static FarmboxIdentity& Get();
++  static void SetGlobalPath(const base::FilePath& path);
++  static void ResetForTesting();
++
++ private:
++  friend class base::NoDestructor<FarmboxIdentity>;
++  FarmboxIdentity() = default;
++  ~FarmboxIdentity() = default;
++  void LoadFromFile();
++
++  static base::FilePath& GetGlobalPath();
++  static base::Lock& GetLock();
++};
++
++}  // namespace farmbox
++
++#endif  // COMPONENTS_FARMBOX_FARMBOX_IDENTITY_H_
+diff --git a/components/farmbox/farmbox_profile.proto b/components/farmbox/farmbox_profile.proto
+new file mode 100644
+index 0000000..3b62a39
+--- /dev/null
++++ b/components/farmbox/farmbox_profile.proto
+@@ -0,0 +1,78 @@
++syntax = "proto2";
++
++package farmbox;
++
++option optimize_for = LITE_RUNTIME;
++
++message NavigatorOverrides {
++  optional string user_agent = 1;
++  optional string platform = 2;
++  optional string languages = 3;
++  optional uint32 hardware_concurrency = 4;
++  optional double device_memory = 5;
++}
++
++message ScreenOverrides {
++  optional int32 width = 1;
++  optional int32 height = 2;
++  optional uint32 color_depth = 3;
++  optional uint32 pixel_depth = 4;
++  optional float device_pixel_ratio = 5;
++  optional float refresh_rate = 6;
++}
++
++message WebGLOverrides {
++  optional string vendor = 1;
++  optional string renderer = 2;
++  optional int32 max_texture_size = 3;
++  optional int32 max_vertex_attribs = 4;
++  repeated string extensions = 5;
++  message ShaderPrecision {
++    optional int32 range_min = 1;
++    optional int32 range_max = 2;
++    optional int32 precision = 3;
++  }
++  optional ShaderPrecision vertex_precision = 6;
++  optional ShaderPrecision fragment_precision = 7;
++}
++
++message FontOverrides {
++  repeated string installed_fonts = 1;
++}
++
++message MediaOverrides {
++  repeated string video_codecs = 1;
++  repeated string audio_codecs = 2;
++  optional bool microphone_present = 3;
++  optional bool camera_present = 4;
++}
++
++message TimingOverrides {
++  optional uint64 entropy_seed = 1;
++  optional int32 performance_jitter_us = 2;
++  optional int32 raf_jitter_ms = 3;
++}
++
++message ClientHintsOverrides {
++  optional string platform = 1;
++  optional string platform_version = 2;
++  optional string architecture = 3;
++  optional string model = 4;
++  optional bool mobile = 5;
++  message Brand {
++    optional string name = 1;
++    optional string version = 2;
++  }
++  repeated Brand brands = 6;
++}
++
++message IdentityProfile {
++  optional int32 version = 1;
++  optional NavigatorOverrides navigator = 2;
++  optional ScreenOverrides screen = 3;
++  optional WebGLOverrides webgl = 4;
++  optional FontOverrides fonts = 5;
++  optional MediaOverrides media = 6;
++  optional TimingOverrides timing = 7;
++  optional ClientHintsOverrides client_hints = 8;
++}
+diff --git a/components/farmbox/identity_profile_reader.cc b/components/farmbox/identity_profile_reader.cc
+new file mode 100644
+index 0000000..c1540f6
+--- /dev/null
++++ b/components/farmbox/identity_profile_reader.cc
+@@ -0,0 +1,98 @@
++#include "components/farmbox/identity_profile_reader.h"
++
++#include "base/command_line.h"
++#include "base/files/file_util.h"
++#include "base/logging.h"
++#include "chrome/common/chrome_switches.h"
++#include "components/farmbox/farmbox_identity.h"
++
++namespace farmbox {
++
++// static
++std::unique_ptr<IdentityProfile> IdentityProfileReader::LoadFromFile(
++    const base::FilePath& path) {
++  if (path.empty())
++    return nullptr;
++
++  std::string content;
++  if (!base::ReadFileToString(path, &content)) {
++    DVLOG(1) << "Farmbox: cannot read " << path.value();
++    return nullptr;
++  }
++
++  auto profile = std::make_unique<IdentityProfile>();
++  if (!profile->ParseFromString(content)) {
++    DVLOG(1) << "Farmbox: failed to parse profile from " << path.value();
++    return nullptr;
++  }
++
++  return profile;
++}
++
++// static
++void IdentityProfileReader::ApplyToCurrentProcess() {
++  base::CommandLine* command_line = base::CommandLine::ForCurrentProcess();
++  if (!command_line->HasSwitch(switches::kLoadIdentityProfile))
++    return;
++
++  base::FilePath path =
++      command_line->GetSwitchValuePath(switches::kLoadIdentityProfile);
++  FarmboxIdentity::SetGlobalPath(path);
++}
++
++// static
++bool IdentityProfileReader::ApplyNavigatorOverrides(
++    NavigatorOverrides* overrides) {
++  return false;
++}
++
++// static
++bool IdentityProfileReader::ApplyScreenOverrides(
++    int* width, int* height, unsigned* color_depth,
++    unsigned* pixel_depth, float* device_pixel_ratio,
++    int* refresh_rate) {
++  return false;
++}
++
++// static
++bool IdentityProfileReader::ApplyWebGLOverrides(WebGLOverrides* overrides) {
++  return false;
++}
++
++// static
++bool IdentityProfileReader::ApplyFontOverrides(FontOverrides* overrides) {
++  return false;
++}
++
++// static
++bool IdentityProfileReader::ApplyMediaOverrides(MediaOverrides* overrides) {
++  return false;
++}
++
++// static
++bool IdentityProfileReader::ApplyTimingOverrides(TimingOverrides* overrides) {
++  return false;
++}
++
++// static
++bool IdentityProfileReader::ApplyClientHintsOverrides(
++    ClientHintsOverrides* overrides) {
++  return false;
++}
++
++// static
++base::FilePath IdentityProfileReader::GetGlobalPath() {
++  base::CommandLine* command_line = base::CommandLine::ForCurrentProcess();
++  if (command_line->HasSwitch(switches::kLoadIdentityProfile)) {
++    return command_line->GetSwitchValuePath(switches::kLoadIdentityProfile);
++  }
++  return base::FilePath();
++}
++
++// static
++std::unique_ptr<IdentityProfile>& IdentityProfileReader::GetProfile() {
++  static base::NoDestructor<std::unique_ptr<IdentityProfile>> profile;
++  return *profile;
++}
++
++}  // namespace farmbox
+diff --git a/components/farmbox/identity_profile_reader.h b/components/farmbox/identity_profile_reader.h
+new file mode 100644
+index 0000000..fd3b1f4
+--- /dev/null
++++ b/components/farmbox/identity_profile_reader.h
+@@ -0,0 +1,40 @@
++#ifndef COMPONENTS_FARMBOX_IDENTITY_PROFILE_READER_H_
++#define COMPONENTS_FARMBOX_IDENTITY_PROFILE_READER_H_
++
++#include <memory>
++
++#include "base/files/file_path.h"
++#include "base/no_destructor.h"
++#include "components/farmbox/farmbox_profile.pb.h"
++
++namespace farmbox {
++
++class IdentityProfileReader {
++ public:
++  IdentityProfileReader() = default;
++  IdentityProfileReader(const IdentityProfileReader&) = delete;
++  IdentityProfileReader& operator=(const IdentityProfileReader&) = delete;
++
++  static std::unique_ptr<IdentityProfile> LoadFromFile(
++      const base::FilePath& path);
++  static void ApplyToCurrentProcess();
++  static bool ApplyNavigatorOverrides(NavigatorOverrides* overrides);
++  static bool ApplyScreenOverrides(int* width, int* height,
++                                    unsigned* color_depth,
++                                    unsigned* pixel_depth,
++                                    float* device_pixel_ratio,
++                                    int* refresh_rate);
++  static bool ApplyWebGLOverrides(WebGLOverrides* overrides);
++  static bool ApplyFontOverrides(FontOverrides* overrides);
++  static bool ApplyMediaOverrides(MediaOverrides* overrides);
++  static bool ApplyTimingOverrides(TimingOverrides* overrides);
++  static bool ApplyClientHintsOverrides(ClientHintsOverrides* overrides);
++  static base::FilePath GetGlobalPath();
++
++ private:
++  static std::unique_ptr<IdentityProfile>& GetProfile();
++};
++
++}  // namespace farmbox
++
++#endif  // COMPONENTS_FARMBOX_IDENTITY_PROFILE_READER_H_

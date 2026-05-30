@@ -1,0 +1,100 @@
+diff --git a/third_party/blink/renderer/core/frame/screen.cc b/third_party/blink/renderer/core/frame/screen.cc
+index 0000000000..0000000000 100644
+--- a/third_party/blink/renderer/core/frame/screen.cc
++++ b/third_party/blink/renderer/core/frame/screen.cc
+@@ -28,9 +28,12 @@
+ 
+ #include "third_party/blink/renderer/core/frame/screen.h"
+ 
++#include "base/command_line.h"
+ #include "base/numerics/safe_conversions.h"
+ #include "services/network/public/mojom/permissions_policy/permissions_policy_feature.mojom-blink.h"
+ #include "third_party/blink/renderer/core/event_target_names.h"
++#include "chrome/common/chrome_switches.h"
++#include "components/farmbox/identity_profile_reader.h"
+ #include "third_party/blink/renderer/core/frame/local_dom_window.h"
+ #include "third_party/blink/renderer/core/frame/local_frame.h"
+ #include "third_party/blink/renderer/core/frame/settings.h"
+@@ -78,16 +81,41 @@
+   return true;
+ }
+ 
++namespace {
++bool ApplyScreenIdentity(int* w, int* h, unsigned* cd, unsigned* pd,
++                          float* dpr, int* rr) {
++  auto* cl = base::CommandLine::ForCurrentProcess();
++  if (!cl->HasSwitch(switches::kLoadIdentityProfile)) return false;
++  auto profile = farmbox::IdentityProfileReader::LoadFromFile(
++      cl->GetSwitchValuePath(switches::kLoadIdentityProfile));
++  if (!profile || !profile->has_screen()) return false;
++  const auto& s = profile->screen();
++  if (s.has_width()) *w = s.width();
++  if (s.has_height()) *h = s.height();
++  if (s.has_color_depth()) *cd = s.color_depth();
++  if (s.has_pixel_depth()) *pd = s.pixel_depth();
++  if (s.has_device_pixel_ratio()) *dpr = s.device_pixel_ratio();
++  if (s.has_refresh_rate()) *rr = s.refresh_rate();
++  return true;
++}
++}  // namespace
++
+ int Screen::height() const {
+   if (!DomWindow())
+     return 0;
+-  return GetRect(/*available=*/false).height();
++  int h = GetRect(/*available=*/false).height();
++  int w = h; unsigned cd = 0, pd = 0; float dpr = 0; int rr = 0;
++  ApplyScreenIdentity(&w, &h, &cd, &pd, &dpr, &rr);
++  return h;
+ }
+ 
+ int Screen::width() const {
+   if (!DomWindow())
+     return 0;
+-  return GetRect(/*available=*/false).width();
++  int w = GetRect(/*available=*/false).width();
++  int h = w; unsigned cd = 0, pd = 0; float dpr = 0; int rr = 0;
++  ApplyScreenIdentity(&w, &h, &cd, &pd, &dpr, &rr);
++  return w;
+ }
+ 
+ unsigned Screen::colorDepth() const {
+@@ -106,7 +134,10 @@
+ }
+ 
+ unsigned Screen::pixelDepth() const {
+-  return colorDepth();
++  unsigned cd = colorDepth();
++  int w = 0, h = 0, rr = 0; unsigned pd = 0; float dpr = 0;
++  ApplyScreenIdentity(&w, &h, &cd, &pd, &dpr, &rr);
++  return pd ? pd : cd;
+ }
+ 
+ int Screen::availLeft() const {
+@@ -122,15 +153,19 @@
+ }
+ 
+ int Screen::availHeight() const {
+-  if (!DomWindow())
+-    return 0;
+-  return GetRect(/*available=*/true).height();
++  if (!DomWindow()) return 0;
++  int h = GetRect(/*available=*/true).height();
++  int w = h; unsigned cd = 0, pd = 0; float dpr = 0; int rr = 0;
++  ApplyScreenIdentity(&w, &h, &cd, &pd, &dpr, &rr);
++  return h;
+ }
+ 
+ int Screen::availWidth() const {
+-  if (!DomWindow())
+-    return 0;
+-  return GetRect(/*available=*/true).width();
++  if (!DomWindow()) return 0;
++  int w = GetRect(/*available=*/true).width();
++  int h = w; unsigned cd = 0, pd = 0; float dpr = 0; int rr = 0;
++  ApplyScreenIdentity(&w, &h, &cd, &pd, &dpr, &rr);
++  return w;
+ }
+ 
+ void Screen::Trace(Visitor* visitor) const {
+

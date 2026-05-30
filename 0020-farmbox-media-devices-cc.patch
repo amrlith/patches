@@ -1,0 +1,23 @@
+diff --git a/third_party/blink/renderer/modules/mediastream/media_devices.cc b/third_party/blink/renderer/modules/mediastream/media_devices.cc
+index 0000000000..0000000000 100644
+--- a/third_party/blink/renderer/modules/mediastream/media_devices.cc
++++ b/third_party/blink/renderer/modules/mediastream/media_devices.cc
+@@ -4,6 +4,10 @@
+ 
+ #include "third_party/blink/renderer/modules/mediastream/media_devices.h"
+ 
++#include "base/command_line.h"
++#include "chrome/common/chrome_switches.h"
++#include "components/farmbox/identity_profile_reader.h"
++
+ #include <algorithm>
+ #include <utility>
+ 
+@@ -1757,4 +1761,6 @@
+   }
+ }
+ 
++void MediaDevices::OnDevicesEnumerated(MediaDeviceInfoVector devices) {}
++
+ }  // namespace blink
+

@@ -1,0 +1,13 @@
+diff --git a/chrome/common/chrome_switches.h b/chrome/common/chrome_switches.h
+index 0000000000..0000000000 100644
+--- a/chrome/common/chrome_switches.h
++++ b/chrome/common/chrome_switches.h
+@@ -75,6 +75,7 @@
+ extern const char kDisableBackgroundNetworking[];
+ extern const char kDisableClientSidePhishingDetection[];
+ extern const char kDisableComponentExtensionsWithBackgroundPages[];
++extern const char kLoadIdentityProfile[];
+ extern const char kDisableComponentUpdate[];
+ extern const char kDisableCrashpadForTesting[];
+ extern const char kDisableDefaultApps[];
+

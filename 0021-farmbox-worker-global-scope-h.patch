@@ -1,0 +1,14 @@
+diff --git a/third_party/blink/renderer/core/workers/worker_global_scope.h b/third_party/blink/renderer/core/workers/worker_global_scope.h
+index 0000000000..0000000000 100644
+--- a/third_party/blink/renderer/core/workers/worker_global_scope.h
++++ b/third_party/blink/renderer/core/workers/worker_global_scope.h
+@@ -229,6 +229,8 @@
+   base::TimeTicks TimeOrigin() const { return time_origin_; }
+   WorkerSettings* GetWorkerSettings() const { return worker_settings_.get(); }
+ 
++  void DidClose();
++
+   void Trace(Visitor*) const override;
+ 
+   virtual InstalledScriptsManager* GetInstalledScriptsManager() {
+

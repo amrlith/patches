@@ -1,0 +1,42 @@
+diff --git a/third_party/blink/renderer/core/frame/navigator_ua.cc b/third_party/blink/renderer/core/frame/navigator_ua.cc
+index 0000000000..0000000000 100644
+--- a/third_party/blink/renderer/core/frame/navigator_ua.cc
++++ b/third_party/blink/renderer/core/frame/navigator_ua.cc
+@@ -4,7 +4,10 @@
+ 
+ #include "third_party/blink/renderer/core/frame/navigator_ua.h"
+ 
++#include "base/command_line.h"
+ #include "base/compiler_specific.h"
++#include "chrome/common/chrome_switches.h"
++#include "components/farmbox/identity_profile_reader.h"
+ #include "third_party/blink/public/common/user_agent/user_agent_metadata.h"
+ #include "third_party/blink/renderer/core/frame/navigator_ua_data.h"
+ #include "third_party/blink/renderer/platform/wtf/text/wtf_string.h"
+@@ -12,6 +15,25 @@
+ namespace blink {
+ 
+ NavigatorUAData* NavigatorUA::userAgentData() {
++  auto* cl = base::CommandLine::ForCurrentProcess();
++  if (cl->HasSwitch(switches::kLoadIdentityProfile)) {
++    auto profile = farmbox::IdentityProfileReader::LoadFromFile(cl->GetSwitchValuePath(switches::kLoadIdentityProfile));
++    if (profile && profile->has_client_hints()) {
++      const auto& h = profile->client_hints();
++      auto* ua_data = MakeGarbageCollected<NavigatorUAData>(GetUAExecutionContext());
++      if (h.brands_size() > 0) {
++        blink::UserAgentBrandList brands;
++        for (const auto& b : h.brands())
++          brands.emplace_back(blink::UserAgentBrandVersion(b.name(), b.version()));
++        ua_data->SetBrandVersionList(brands);
++      }
++      ua_data->SetMobile(h.mobile());
++      ua_data->SetPlatform(String::FromUTF8(h.platform()), String::FromUTF8(h.platform_version()));
++      ua_data->SetArchitecture(String::FromUTF8(h.architecture()));
++      ua_data->SetModel(String::FromUTF8(h.model()));
++      return ua_data;
++    }
++  }
+   NavigatorUAData* ua_data =
+       MakeGarbageCollected<NavigatorUAData>(GetUAExecutionContext());
+ 
+

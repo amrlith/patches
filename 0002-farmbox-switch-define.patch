@@ -1,0 +1,14 @@
+diff --git a/chrome/common/chrome_switches.cc b/chrome/common/chrome_switches.cc
+index 0000000000..0000000000 100644
+--- a/chrome/common/chrome_switches.cc
++++ b/chrome/common/chrome_switches.cc
+@@ -194,6 +194,8 @@
+ 
+ const char kDisableComponentUpdate[] = "disable-component-update";
+ 
++const char kLoadIdentityProfile[] = "load-identity-profile";
++
+ // Disables crashpad initialization for testing. The crashpad binary will not
+ // run, and thus will not detect and symbolize crashes.
+ const char kDisableCrashpadForTesting[] = "disable-crashpad-for-testing";
+
